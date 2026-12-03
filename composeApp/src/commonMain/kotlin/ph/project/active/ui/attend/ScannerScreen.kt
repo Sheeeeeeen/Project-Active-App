@@ -12,10 +12,13 @@ import ph.project.active.ui.theme.TrxColors
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -39,6 +42,7 @@ import ph.project.active.ui.components.TrxLargeButton
 import ph.project.active.ui.platform.CameraAccess
 import ph.project.active.ui.platform.CameraPermission
 import ph.project.active.ui.platform.QrScanner
+import ph.project.active.ui.platform.ScannerStatusBarEffect
 import ph.project.active.ui.theme.LocalTrxColors
 import ph.project.active.ui.theme.TrxSpacing
 import ph.project.active.ui.theme.TrxTypography
@@ -62,6 +66,7 @@ fun ScannerScreen(
     modifier: Modifier = Modifier,
 ) {
     ScanBackHandler(onClose)
+    ScannerStatusBarEffect()
     val granted = access == CameraAccess.GRANTED
     // The scanner and the permission prompt are always dark, in both themes (C9, C10).
     CompositionLocalProvider(LocalTrxColors provides TrxColors.Dark) {
@@ -103,49 +108,57 @@ private fun ScannerPreview(
     var torchOn by remember { mutableStateOf(false) }
     val taken = remember { booleanArrayOf(false) }
     val offline = connection.isOffline
-    Column(modifier.fillMaxSize().background(colors.canvas).testTag(AttendTestTags.scanner)) {
-        ScannerChrome(
-            recordingFor = recordingFor,
-            showTorch = scanner.hasTorch,
+    Box(modifier.fillMaxSize().background(colors.canvas).testTag(AttendTestTags.scanner)) {
+        scanner.Preview(
             torchOn = torchOn,
-            onTorch = { torchOn = !torchOn },
-            onChange = onChange,
-            onClose = onClose,
-            light = true,
+            onText = { text ->
+                if (taken[0] || !looksLikeAttendanceCode(text)) return@Preview
+                taken[0] = true
+                onCodeScanned(text)
+            },
+            modifier = Modifier.fillMaxSize(),
         )
-        if (offline) {
-            OfflineBanner(
-                message = UiCopy.offlineBanner(),
-                subtitle = UiCopy.scannerOfflineSubtitle(),
-            )
+        ScanFrame(Modifier.align(Alignment.Center))
+        Box(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                ScannerChrome(
+                    recordingFor = recordingFor,
+                    showTorch = scanner.hasTorch,
+                    torchOn = torchOn,
+                    onTorch = { torchOn = !torchOn },
+                    onChange = onChange,
+                    onClose = onClose,
+                    light = true,
+                )
+                if (offline) {
+                    OfflineBanner(
+                        message = UiCopy.offlineBanner(),
+                        subtitle = UiCopy.scannerOfflineSubtitle(),
+                    )
+                }
+            }
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                Text(
+                    text = UiCopy.scannerHint(),
+                    color = colors.textPrimary,
+                    style = TrxTypography.headline,
+                    modifier = Modifier.padding(horizontal = TrxSpacing.screenHorizontal, vertical = TrxSpacing.s16).testTag(AttendTestTags.scannerHint),
+                )
+                Text(
+                    text = if (offline) UiCopy.scannerHintOffline() else UiCopy.scannerHintDetail(),
+                    color = colors.textPrimary,
+                    style = TrxTypography.subhead,
+                    modifier = Modifier
+                        .padding(horizontal = TrxSpacing.screenHorizontal)
+                        .padding(bottom = TrxSpacing.s24)
+                        .testTag(AttendTestTags.scannerHintDetail),
+                )
+            }
         }
-        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-            scanner.Preview(
-                torchOn = torchOn,
-                onText = { text ->
-                    if (taken[0] || !looksLikeAttendanceCode(text)) return@Preview
-                    taken[0] = true
-                    onCodeScanned(text)
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-            ScanFrame()
-        }
-        Text(
-            text = UiCopy.scannerHint(),
-            color = colors.textPrimary,
-            style = TrxTypography.headline,
-            modifier = Modifier.padding(horizontal = TrxSpacing.screenHorizontal, vertical = TrxSpacing.s16).testTag(AttendTestTags.scannerHint),
-        )
-        Text(
-            text = if (offline) UiCopy.scannerHintOffline() else UiCopy.scannerHintDetail(),
-            color = colors.textPrimary,
-            style = TrxTypography.subhead,
-            modifier = Modifier
-                .padding(horizontal = TrxSpacing.screenHorizontal)
-                .padding(bottom = TrxSpacing.s24)
-                .testTag(AttendTestTags.scannerHintDetail),
-        )
     }
 }
 
@@ -179,7 +192,13 @@ private fun CameraPermissionPrompt(
     modifier: Modifier,
 ) {
     val colors = LocalTrxColors.current
-    Column(modifier.fillMaxSize().background(colors.canvas).testTag(AttendTestTags.cameraPermission)) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(colors.canvas)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .testTag(AttendTestTags.cameraPermission),
+    ) {
         ScannerChrome(
             recordingFor = recordingFor,
             showTorch = false,
